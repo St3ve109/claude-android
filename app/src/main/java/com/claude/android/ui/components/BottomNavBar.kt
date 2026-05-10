@@ -42,7 +42,7 @@ fun BottomNavBar(currentRoute: String?, onNavigate: (String) -> Unit) {
             NavTab(
                 icon = icon,
                 label = label,
-                selected = currentRoute == route,
+                selected = currentRoute == route || currentRoute?.startsWith("$route?") == true,
                 onClick = { onNavigate(route) },
             )
         }

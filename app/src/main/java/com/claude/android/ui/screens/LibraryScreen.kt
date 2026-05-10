@@ -3,6 +3,7 @@ package com.claude.android.ui.screens
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
@@ -17,11 +18,13 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import com.claude.android.data.model.Chat
 import com.claude.android.data.model.SampleData
+import com.claude.android.data.repository.ChatRepository
 import com.claude.android.ui.theme.*
 
 @Composable
-fun LibraryScreen(onOpenChat: () -> Unit = {}) {
+fun LibraryScreen(onOpenChat: (String?) -> Unit = {}) {
     val c = LocalClaudeColors.current
+    val sessions by ChatRepository.sessions.collectAsState()
     val filters = listOf("All", "Pinned", "Writing", "Code", "Research", "Personal")
     var activeFilter by remember { mutableStateOf("All") }
     var query by remember { mutableStateOf("") }
@@ -88,20 +91,39 @@ fun LibraryScreen(onOpenChat: () -> Unit = {}) {
             }
         }
 
-        // Grouped list
+        // Grouped list: real sessions first, then sample placeholders if empty
         LazyColumn(modifier = Modifier.fillMaxSize()) {
-            SampleData.libraryGroups.forEach { (groupTitle, chats) ->
+            if (sessions.isNotEmpty()) {
                 item {
                     Text(
-                        groupTitle,
+                        "Recent",
                         modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 4.dp, end = 16.dp),
                         style = MaterialTheme.typography.labelMedium,
                         color = c.muted,
                     )
                 }
-                chats.forEach { chat ->
+                items(sessions.filter { s ->
+                    query.isEmpty() || s.chat.title.contains(query, ignoreCase = true)
+                }) { session ->
+                    LibraryItem(
+                        chat = session.chat,
+                        onClick = { onOpenChat(session.chat.id) },
+                    )
+                }
+            } else {
+                SampleData.libraryGroups.forEach { (groupTitle, chats) ->
                     item {
-                        LibraryItem(chat = chat, onClick = onOpenChat)
+                        Text(
+                            groupTitle,
+                            modifier = Modifier.padding(start = 24.dp, top = 14.dp, bottom = 4.dp, end = 16.dp),
+                            style = MaterialTheme.typography.labelMedium,
+                            color = c.muted,
+                        )
+                    }
+                    chats.forEach { chat ->
+                        item {
+                            LibraryItem(chat = chat, onClick = { onOpenChat(null) })
+                        }
                     }
                 }
             }

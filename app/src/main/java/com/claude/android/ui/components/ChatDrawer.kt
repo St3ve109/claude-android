@@ -25,21 +25,25 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.claude.android.data.model.Chat
+import com.claude.android.data.repository.ChatRepository
 import com.claude.android.ui.theme.*
 
 @Composable
 fun ChatDrawer(onClose: () -> Unit, onChatPick: (Chat) -> Unit) {
     val c = LocalClaudeColors.current
-    val pinnedChats = listOf(
-        Chat("1", "Launch announcement copy", "Just now", "now", isPinned = true),
-    )
-    val recentChats = listOf(
-        Chat("2", "Q3 roadmap synthesis", "14 interviews · themes", "1h"),
-        Chat("3", "CSS grid vs flex", "Code · explanation", "Yest"),
-        Chat("4", "Translation: clause 4.2", "Spanish + plain summary", "Mon"),
-        Chat("5", "Reading list — DS rewrite", "8 articles, ranked", "Mon"),
-        Chat("6", "Investor update — March", "Outline + first draft", "Mar 28"),
-    )
+    val sessions by ChatRepository.sessions.collectAsState()
+    val pinnedChats = listOf<Chat>()
+    val recentChats = if (sessions.isNotEmpty()) {
+        sessions.map { it.chat }
+    } else {
+        listOf(
+            Chat("2", "Q3 roadmap synthesis", "14 interviews · themes", "1h"),
+            Chat("3", "CSS grid vs flex", "Code · explanation", "Yest"),
+            Chat("4", "Translation: clause 4.2", "Spanish + plain summary", "Mon"),
+            Chat("5", "Reading list — DS rewrite", "8 articles, ranked", "Mon"),
+            Chat("6", "Investor update — March", "Outline + first draft", "Mar 28"),
+        )
+    }
     var query by remember { mutableStateOf("") }
 
     Box(modifier = Modifier.fillMaxSize()) {

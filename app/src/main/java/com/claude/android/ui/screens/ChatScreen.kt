@@ -17,36 +17,37 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
-import androidx.compose.ui.text.font.FontStyle
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.lifecycle.viewmodel.compose.viewModel
 import com.claude.android.data.model.Message
 import com.claude.android.data.model.Role
-import com.claude.android.data.model.SampleData
 import com.claude.android.ui.components.Composer
 import com.claude.android.ui.theme.*
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.launch
+import com.claude.android.ui.viewmodel.ChatViewModel
 
 @Composable
-fun ChatScreen(onBack: () -> Unit) {
-    val c = LocalClaudeColors.current
-    var inputText by remember { mutableStateOf("") }
-    var messages by remember { mutableStateOf(SampleData.chatMessages) }
-    var isStreaming by remember { mutableStateOf(false) }
+fun ChatScreen(chatId: String? = null, onBack: () -> Unit) {
+    val vm: ChatViewModel = viewModel()
+    val state by vm.state.collectAsState()
     val listState = rememberLazyListState()
-    val scope = rememberCoroutineScope()
+    var inputText by remember { mutableStateOf("") }
 
-    LaunchedEffect(messages.size) {
-        if (messages.isNotEmpty()) listState.animateScrollToItem(messages.size - 1)
+    LaunchedEffect(chatId) { vm.init(chatId) }
+
+    LaunchedEffect(state.messages.size) {
+        if (state.messages.isNotEmpty()) listState.animateScrollToItem(state.messages.size - 1)
     }
 
-    Column(
-        modifier = Modifier.fillMaxSize().background(c.bg),
-    ) {
+    val c = LocalClaudeColors.current
+
+    Column(modifier = Modifier.fillMaxSize().background(c.bg)) {
         // Header
         Row(
             modifier = Modifier.fillMaxWidth().height(56.dp).padding(horizontal = 4.dp),
@@ -56,30 +57,73 @@ fun ChatScreen(onBack: () -> Unit) {
                 Icon(Icons.Outlined.ArrowBack, "Back", tint = c.ink2)
             }
             Text(
-                "Launch announcement copy",
+                state.title,
                 modifier = Modifier.weight(1f).padding(horizontal = 4.dp),
                 style = MaterialTheme.typography.titleMedium,
                 color = c.ink,
                 maxLines = 1,
             )
-            IconButton(onClick = {}) {
-                Icon(Icons.Outlined.MoreVert, "More", tint = c.ink2)
+            if (state.isStreaming) {
+                IconButton(onClick = vm::stopStreaming) {
+                    Icon(Icons.Outlined.Stop, "Stop", tint = c.accent)
+                }
+            } else {
+                IconButton(onClick = {}) {
+                    Icon(Icons.Outlined.MoreVert, "More", tint = c.ink2)
+                }
             }
         }
         HorizontalDivider(color = c.bg2, thickness = 1.dp)
 
-        // Messages
-        LazyColumn(
-            state = listState,
-            modifier = Modifier.weight(1f),
-            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
-            verticalArrangement = Arrangement.spacedBy(18.dp),
-        ) {
-            items(messages) { msg ->
-                ChatBubble(msg)
+        // Error banner
+        AnimatedVisibility(visible = state.error != null) {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFFFFF3CD))
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    state.error ?: "",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color(0xFF856404),
+                    modifier = Modifier.weight(1f),
+                )
+                IconButton(onClick = vm::clearError, modifier = Modifier.size(24.dp)) {
+                    Icon(Icons.Outlined.Close, "Dismiss", tint = Color(0xFF856404), modifier = Modifier.size(16.dp))
+                }
             }
-            if (isStreaming) {
-                item { TypingIndicator() }
+        }
+
+        // Empty state
+        if (state.messages.isEmpty()) {
+            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                    Box(
+                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(c.accentSoft),
+                        contentAlignment = Alignment.Center,
+                    ) { Text("✦", fontSize = 22.sp, color = c.accent) }
+                    Spacer(Modifier.height(12.dp))
+                    Text("How can I help?", fontFamily = InstrumentSerif, fontSize = 22.sp, color = c.ink)
+                    Spacer(Modifier.height(4.dp))
+                    Text("Start a conversation with Claude.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                }
+            }
+        } else {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier.weight(1f),
+                contentPadding = PaddingValues(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(20.dp),
+            ) {
+                items(state.messages, key = { it.id }) { msg ->
+                    ChatBubble(msg)
+                }
+                if (state.isStreaming && state.messages.lastOrNull()?.role != Role.ASSISTANT) {
+                    item { TypingIndicator() }
+                }
             }
         }
 
@@ -97,25 +141,12 @@ fun ChatScreen(onBack: () -> Unit) {
                 value = inputText,
                 onValueChange = { inputText = it },
                 onSend = {
-                    val userMsg = Message(
-                        id = (messages.size + 1).toString(),
-                        role = Role.USER,
-                        content = inputText,
-                    )
-                    messages = messages + userMsg
-                    inputText = ""
-                    isStreaming = true
-                    scope.launch {
-                        delay(1200)
-                        messages = messages + Message(
-                            id = (messages.size + 1).toString(),
-                            role = Role.ASSISTANT,
-                            content = "That's a great follow-up. Let me think through this carefully and give you the best possible answer for your specific context.",
-                        )
-                        isStreaming = false
+                    if (inputText.isNotBlank() && !state.isStreaming) {
+                        vm.sendMessage(inputText.trim())
+                        inputText = ""
                     }
                 },
-                placeholder = "Reply to Claude…",
+                enabled = !state.isStreaming,
             )
         }
     }
@@ -124,6 +155,7 @@ fun ChatScreen(onBack: () -> Unit) {
 @Composable
 private fun ChatBubble(message: Message) {
     val c = LocalClaudeColors.current
+    val clipboard = LocalClipboardManager.current
     val isUser = message.role == Role.USER
 
     Row(
@@ -136,36 +168,46 @@ private fun ChatBubble(message: Message) {
                 modifier = Modifier
                     .size(28.dp)
                     .clip(CircleShape)
-                    .background(c.accent),
+                    .background(if (message.isStreaming) c.accentSoft else c.accent),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✦", color = Color.White, fontSize = 12.sp)
+                if (message.isStreaming && message.content.isEmpty()) {
+                    StreamingDot()
+                } else {
+                    Text("✦", color = Color.White, fontSize = 12.sp)
+                }
             }
             Spacer(Modifier.width(10.dp))
         }
+
         Column(modifier = if (isUser) Modifier else Modifier.weight(1f)) {
-            Box(
-                modifier = if (isUser)
-                    Modifier
+            if (isUser) {
+                Box(
+                    modifier = Modifier
                         .clip(RoundedCornerShape(20.dp, 20.dp, 6.dp, 20.dp))
                         .background(c.ink)
-                        .padding(horizontal = 16.dp, vertical = 12.dp)
-                else
-                    Modifier.padding(top = 4.dp),
-            ) {
-                // Parse basic markdown for assistant
-                if (isUser) {
+                        .padding(horizontal = 16.dp, vertical = 12.dp),
+                ) {
                     Text(message.content, color = c.bg, fontSize = 15.sp, lineHeight = 22.sp)
-                } else {
-                    AssistantContent(message.content)
                 }
-            }
-            if (!isUser) {
-                Spacer(Modifier.height(6.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
-                    listOf(Icons.Outlined.ContentCopy, Icons.Outlined.Refresh, Icons.Outlined.ThumbUp, Icons.Outlined.ThumbDown).forEach { icon ->
+            } else {
+                Box(modifier = Modifier.padding(top = 4.dp)) {
+                    AssistantContent(message.content, isStreaming = message.isStreaming)
+                }
+                if (!message.isStreaming && message.content.isNotEmpty()) {
+                    Spacer(Modifier.height(4.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(2.dp)) {
+                        IconButton(
+                            onClick = { clipboard.setText(AnnotatedString(message.content)) },
+                            modifier = Modifier.size(30.dp),
+                        ) {
+                            Icon(Icons.Outlined.ContentCopy, "Copy", tint = c.muted, modifier = Modifier.size(15.dp))
+                        }
                         IconButton(onClick = {}, modifier = Modifier.size(30.dp)) {
-                            Icon(icon, null, tint = c.muted, modifier = Modifier.size(16.dp))
+                            Icon(Icons.Outlined.ThumbUp, "Good", tint = c.muted, modifier = Modifier.size(15.dp))
+                        }
+                        IconButton(onClick = {}, modifier = Modifier.size(30.dp)) {
+                            Icon(Icons.Outlined.ThumbDown, "Bad", tint = c.muted, modifier = Modifier.size(15.dp))
                         }
                     }
                 }
@@ -175,58 +217,140 @@ private fun ChatBubble(message: Message) {
 }
 
 @Composable
-private fun AssistantContent(text: String) {
+private fun AssistantContent(text: String, isStreaming: Boolean) {
     val c = LocalClaudeColors.current
+    if (text.isEmpty()) return
+
     val lines = text.split("\n")
-    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        var inCodeBlock = false
+        val codeLines = mutableListOf<String>()
+
         lines.forEach { line ->
             when {
-                line.startsWith("**") && line.endsWith("**") -> {
-                    val bold = line.removeSurrounding("**")
-                    Text(bold, fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink, lineHeight = 23.sp)
-                }
-                line.startsWith("• ") -> {
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text("•", color = c.muted, fontSize = 15.sp)
-                        Text(line.removePrefix("• "), fontSize = 15.sp, color = c.ink, lineHeight = 23.sp)
-                    }
-                }
-                line.isNotEmpty() -> {
-                    // Handle **bold** inline
-                    val parts = line.split("**")
-                    if (parts.size > 1) {
-                        Text(
-                            buildAnnotatedString {
-                                parts.forEachIndexed { i, part ->
-                                    if (i % 2 == 0) append(part)
-                                    else withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)) { append(part) }
-                                }
-                            },
-                            fontSize = 15.sp, color = c.ink, lineHeight = 23.sp,
-                        )
+                line.startsWith("```") -> {
+                    if (inCodeBlock) {
+                        // Render accumulated code block
+                        CodeBlock(codeLines.joinToString("\n"))
+                        codeLines.clear()
+                        inCodeBlock = false
                     } else {
-                        Text(line, fontSize = 15.sp, color = c.ink, lineHeight = 23.sp)
+                        inCodeBlock = true
                     }
                 }
+                inCodeBlock -> codeLines.add(line)
+                line.startsWith("### ") -> {
+                    Text(line.removePrefix("### "), fontWeight = FontWeight.SemiBold, fontSize = 14.sp, color = c.ink, lineHeight = 20.sp)
+                }
+                line.startsWith("## ") -> {
+                    Text(line.removePrefix("## "), fontWeight = FontWeight.SemiBold, fontSize = 15.sp, color = c.ink, lineHeight = 22.sp)
+                }
+                line.startsWith("# ") -> {
+                    Text(line.removePrefix("# "), fontWeight = FontWeight.Bold, fontSize = 17.sp, color = c.ink, lineHeight = 24.sp)
+                }
+                line.startsWith("- ") || line.startsWith("• ") -> {
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("•", color = c.accent, fontSize = 15.sp, modifier = Modifier.padding(top = 1.dp))
+                        InlineText(line.removePrefix("- ").removePrefix("• "), c)
+                    }
+                }
+                line.matches(Regex("^\\d+\\. .+")) -> {
+                    val (num, rest) = line.split(". ", limit = 2).let { it[0] to it.getOrElse(1) { "" } }
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text("$num.", color = c.accent, fontSize = 15.sp, fontWeight = FontWeight.Medium)
+                        InlineText(rest, c)
+                    }
+                }
+                line.isNotEmpty() -> InlineText(line, c)
+                else -> Spacer(Modifier.height(4.dp))
             }
+        }
+        // Flush partial code block during streaming
+        if (inCodeBlock && codeLines.isNotEmpty()) {
+            CodeBlock(codeLines.joinToString("\n"))
+        }
+        // Streaming cursor
+        if (isStreaming) {
+            Text("▋", color = c.accent, fontSize = 15.sp)
         }
     }
 }
 
 @Composable
+private fun InlineText(text: String, c: ClaudeColors) {
+    val parts = text.split("**")
+    if (parts.size <= 1) {
+        Text(text, fontSize = 15.sp, color = c.ink, lineHeight = 23.sp)
+        return
+    }
+    Text(
+        buildAnnotatedString {
+            parts.forEachIndexed { i, part ->
+                if (i % 2 == 0) append(part)
+                else withStyle(androidx.compose.ui.text.SpanStyle(fontWeight = FontWeight.SemiBold)) { append(part) }
+            }
+        },
+        fontSize = 15.sp, color = c.ink, lineHeight = 23.sp,
+    )
+}
+
+@Composable
+private fun CodeBlock(code: String) {
+    val c = LocalClaudeColors.current
+    val clipboard = LocalClipboardManager.current
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(10.dp))
+            .background(c.ink)
+            .padding(12.dp),
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.End,
+        ) {
+            IconButton(
+                onClick = { clipboard.setText(AnnotatedString(code)) },
+                modifier = Modifier.size(24.dp),
+            ) {
+                Icon(Icons.Outlined.ContentCopy, "Copy code", tint = c.muted2, modifier = Modifier.size(14.dp))
+            }
+        }
+        Text(
+            code,
+            fontFamily = GeistMono,
+            fontSize = 12.sp,
+            color = Color(0xFFF4EFE6),
+            lineHeight = 18.sp,
+        )
+    }
+}
+
+@Composable
+private fun StreamingDot() {
+    val inf = rememberInfiniteTransition(label = "dot")
+    val alpha by inf.animateFloat(
+        1f, 0.3f,
+        infiniteRepeatable(tween(600), RepeatMode.Reverse),
+        label = "a",
+    )
+    Text("✦", color = Color.White.copy(alpha = alpha), fontSize = 12.sp)
+}
+
+@Composable
 private fun TypingIndicator() {
     val c = LocalClaudeColors.current
-    val infinite = rememberInfiniteTransition(label = "typing")
+    val inf = rememberInfiniteTransition(label = "typing")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         Box(Modifier.size(28.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
             Text("✦", color = Color.White, fontSize = 12.sp)
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             (0..2).forEach { i ->
-                val offset by infinite.animateFloat(
+                val offset by inf.animateFloat(
                     0f, -4f,
                     infiniteRepeatable(tween(600, delayMillis = i * 150, easing = FastOutSlowInEasing), RepeatMode.Reverse),
-                    label = "dot$i",
+                    label = "d$i",
                 )
                 Box(
                     modifier = Modifier

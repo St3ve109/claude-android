@@ -16,6 +16,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import com.claude.android.data.local.DataStoreManager
 import com.claude.android.data.model.GithubRelease
 import com.claude.android.ui.components.BottomNavBar
 import com.claude.android.ui.components.ChatDrawer
@@ -41,18 +42,36 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ClaudeApp() {
-    var darkTheme by remember { mutableStateOf(false) }
+    val context = LocalContext.current
+    val dataStore = remember { DataStoreManager.get(context) }
+    val apiKey by dataStore.apiKeyFlow.collectAsState(initial = "loading")
+    val darkTheme by dataStore.darkThemeFlow.collectAsState(initial = false)
+
+    // Wait for DataStore to emit before deciding route
+    if (apiKey == "loading") return
+
+    val startDestination = if (apiKey.isNullOrBlank()) Screen.Login.route else Screen.Home.route
+
     ClaudeTheme(darkTheme = darkTheme) {
         ClaudeAppContent(
+            startDestination = startDestination,
             darkTheme = darkTheme,
-            onToggleDark = { darkTheme = !darkTheme },
+            onToggleDark = {
+                /* handled inside SettingsScreen via DataStore */
+            },
         )
     }
 }
 
 @Composable
-private fun ClaudeAppContent(darkTheme: Boolean, onToggleDark: () -> Unit) {
+private fun ClaudeAppContent(
+    startDestination: String,
+    darkTheme: Boolean,
+    onToggleDark: () -> Unit,
+) {
     val c = LocalClaudeColors.current
+    val context = LocalContext.current
+    val dataStore = remember { DataStoreManager.get(context) }
     val navController = rememberNavController()
     val backstackEntry by navController.currentBackStackEntryAsState()
     val currentRoute = backstackEntry?.destination?.route
@@ -61,43 +80,50 @@ private fun ClaudeAppContent(darkTheme: Boolean, onToggleDark: () -> Unit) {
     var showProfilePopup by remember { mutableStateOf(false) }
     var showHeyClaudeOverlay by remember { mutableStateOf(false) }
     var updateRelease by remember { mutableStateOf<GithubRelease?>(null) }
-
+    val darkState by dataStore.darkThemeFlow.collectAsState(initial = darkTheme)
     val scope = rememberCoroutineScope()
-    val context = LocalContext.current
 
-    // Check for updates on launch
     LaunchedEffect(Unit) {
-        val release = UpdateChecker.checkForUpdate()
+        val release = UpdateChecker.checkForUpdate(dataStore)
         if (release != null) updateRelease = release
     }
 
-    val isBottomScreen = bottomNavScreens.any { it.route == currentRoute }
-    val topBarScreens = listOf(Screen.Home.route, Screen.Library.route, Screen.Settings.route)
-    val showTopBar = currentRoute in topBarScreens
+    val onLogout: () -> Unit = {
+        navController.navigate(Screen.Login.route) {
+            popUpTo(0) { inclusive = true }
+        }
+    }
+
+    val isLoginScreen  = currentRoute == Screen.Login.route
+    val isBottomScreen = bottomNavScreens.any { s ->
+        currentRoute == s.route || currentRoute?.startsWith(s.route + "?") == true
+    }
+    val topBarScreens  = listOf(Screen.Home.route, Screen.Library.route, Screen.Settings.route)
+    val showTopBar     = currentRoute in topBarScreens
 
     Box(modifier = Modifier.fillMaxSize().background(c.bg)) {
         Column(modifier = Modifier.fillMaxSize()) {
-            // Status bar spacer
-            Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
+            if (!isLoginScreen) Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
 
-            // Top bar (only on main screens)
             if (showTopBar) {
                 ClaudeTopBar(
-                    onMenu = { showDrawer = true },
+                    onMenu    = { showDrawer = true },
                     onProfile = { showProfilePopup = true },
                 )
             }
 
-            // Nav host
             Box(modifier = Modifier.weight(1f)) {
                 ClaudeNavHost(
-                    navController = navController,
-                    darkTheme = darkTheme,
-                    onToggleDark = onToggleDark,
+                    navController     = navController,
+                    startDestination  = startDestination,
+                    darkTheme         = darkState,
+                    onToggleDark      = {
+                        scope.launch { dataStore.saveDarkTheme(!darkState) }
+                    },
+                    onLogout          = onLogout,
                 )
             }
 
-            // Bottom nav bar
             if (isBottomScreen) {
                 BottomNavBar(
                     currentRoute = currentRoute,
@@ -112,35 +138,28 @@ private fun ClaudeAppContent(darkTheme: Boolean, onToggleDark: () -> Unit) {
             }
         }
 
-        // Drawer overlay
         AnimatedVisibility(
             visible = showDrawer,
             enter = fadeIn() + slideInHorizontally { -it },
-            exit = fadeOut() + slideOutHorizontally { -it },
+            exit  = fadeOut() + slideOutHorizontally { -it },
         ) {
             ChatDrawer(
                 onClose = { showDrawer = false },
-                onChatPick = {
+                onChatPick = { chat ->
                     showDrawer = false
-                    navController.navigate(Screen.Chat.route)
+                    navController.navigate(Screen.Chat.route + "?chatId=${chat.id}")
                 },
             )
         }
 
-        // Hey Claude overlay
-        AnimatedVisibility(
-            visible = showHeyClaudeOverlay,
-            enter = fadeIn(),
-            exit = fadeOut(),
-        ) {
+        AnimatedVisibility(visible = showHeyClaudeOverlay, enter = fadeIn(), exit = fadeOut()) {
             HeyClaudeOverlay(
-                transcript = "Hi Avery — what can I help with?",
+                transcript = "Hi — what can I help with?",
                 hints = listOf("What's on my calendar?", "Summarize the doc", "Read my last message"),
                 onClose = { showHeyClaudeOverlay = false },
             )
         }
 
-        // Profile popup
         if (showProfilePopup) {
             ProfilePopup(
                 onDismiss = { showProfilePopup = false },
@@ -154,20 +173,23 @@ private fun ClaudeAppContent(darkTheme: Boolean, onToggleDark: () -> Unit) {
             )
         }
 
-        // Update dialog
         updateRelease?.let { release ->
             AlertDialog(
                 onDismissRequest = { updateRelease = null },
                 title = { Text("Update available") },
-                text = { Text("Version ${release.tag_name} is available. Download the update?") },
+                text  = { Text("Version ${release.tag_name} is ready. Download now?") },
                 confirmButton = {
                     TextButton(onClick = {
                         UpdateChecker.openDownloadPage(context, release)
+                        scope.launch { dataStore.saveLastSeenRelease(release.tag_name) }
                         updateRelease = null
                     }) { Text("Download") }
                 },
                 dismissButton = {
-                    TextButton(onClick = { updateRelease = null }) { Text("Later") }
+                    TextButton(onClick = {
+                        scope.launch { dataStore.saveLastSeenRelease(release.tag_name) }
+                        updateRelease = null
+                    }) { Text("Later") }
                 },
             )
         }

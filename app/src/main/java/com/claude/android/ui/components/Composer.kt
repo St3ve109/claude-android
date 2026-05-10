@@ -26,6 +26,7 @@ fun Composer(
     onSend: () -> Unit,
     placeholder: String = "Reply to Claude…",
     modifier: Modifier = Modifier,
+    enabled: Boolean = true,
 ) {
     val c = LocalClaudeColors.current
     val focused = remember { mutableStateOf(false) }
