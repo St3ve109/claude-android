@@ -18,6 +18,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontFamily
@@ -26,6 +27,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.claude.android.R
 import com.claude.android.data.model.Message
 import com.claude.android.data.model.Role
 import com.claude.android.ui.components.Composer
@@ -34,7 +36,7 @@ import com.claude.android.ui.viewmodel.ChatViewModel
 
 @Composable
 fun ChatScreen(chatId: String? = null, onBack: () -> Unit) {
-    val vm: ChatViewModel = viewModel()
+    val vm: ChatViewModel = viewModel(key = chatId ?: "new_chat")
     val state by vm.state.collectAsState()
     val listState = rememberLazyListState()
     var inputText by remember { mutableStateOf("") }
@@ -99,16 +101,26 @@ fun ChatScreen(chatId: String? = null, onBack: () -> Unit) {
 
         // Empty state
         if (state.messages.isEmpty()) {
-            Box(modifier = Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                    Box(
-                        modifier = Modifier.size(56.dp).clip(RoundedCornerShape(16.dp)).background(c.accentSoft),
-                        contentAlignment = Alignment.Center,
-                    ) { Text("✦", fontSize = 22.sp, color = c.accent) }
-                    Spacer(Modifier.height(12.dp))
-                    Text("How can I help?", fontFamily = InstrumentSerif, fontSize = 22.sp, color = c.ink)
-                    Spacer(Modifier.height(4.dp))
-                    Text("Start a conversation with Claude.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+            Box(
+                modifier = Modifier.weight(1f).fillMaxWidth(),
+                contentAlignment = Alignment.Center,
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    Image(
+                        painter = painterResource(R.mipmap.ic_launcher_round),
+                        contentDescription = null,
+                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(20.dp)),
+                    )
+                    Column(
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(4.dp),
+                    ) {
+                        Text("How can I help?", fontFamily = InstrumentSerif, fontSize = 22.sp, color = c.ink)
+                        Text("Start a conversation with Claude.", style = MaterialTheme.typography.bodySmall, color = c.muted)
+                    }
                 }
             }
         } else {
@@ -165,16 +177,16 @@ private fun ChatBubble(message: Message) {
     ) {
         if (!isUser) {
             Box(
-                modifier = Modifier
-                    .size(28.dp)
-                    .clip(CircleShape)
-                    .background(if (message.isStreaming) c.accentSoft else c.accent),
+                modifier = Modifier.size(28.dp).clip(CircleShape),
                 contentAlignment = Alignment.Center,
             ) {
+                Image(
+                    painter = painterResource(R.mipmap.ic_launcher_round),
+                    contentDescription = null,
+                    modifier = Modifier.fillMaxSize(),
+                )
                 if (message.isStreaming && message.content.isEmpty()) {
                     StreamingDot()
-                } else {
-                    Text("✦", color = Color.White, fontSize = 12.sp)
                 }
             }
             Spacer(Modifier.width(10.dp))
@@ -334,7 +346,9 @@ private fun StreamingDot() {
         infiniteRepeatable(tween(600), RepeatMode.Reverse),
         label = "a",
     )
-    Text("✦", color = Color.White.copy(alpha = alpha), fontSize = 12.sp)
+    Box(
+        modifier = Modifier.fillMaxSize().background(Color.White.copy(alpha = alpha)),
+    )
 }
 
 @Composable
@@ -342,8 +356,12 @@ private fun TypingIndicator() {
     val c = LocalClaudeColors.current
     val inf = rememberInfiniteTransition(label = "typing")
     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        Box(Modifier.size(28.dp).clip(CircleShape).background(c.accent), contentAlignment = Alignment.Center) {
-            Text("✦", color = Color.White, fontSize = 12.sp)
+        Box(Modifier.size(28.dp).clip(CircleShape)) {
+            Image(
+                painter = painterResource(R.mipmap.ic_launcher_round),
+                contentDescription = null,
+                modifier = Modifier.fillMaxSize(),
+            )
         }
         Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
             (0..2).forEach { i ->

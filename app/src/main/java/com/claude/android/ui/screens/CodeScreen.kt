@@ -11,8 +11,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.claude.android.R
 import com.claude.android.ui.components.Composer
 import com.claude.android.ui.theme.*
 
@@ -122,8 +124,13 @@ private fun DiffView(modifier: Modifier) {
                 .background(Color(0x2EC96442))
                 .padding(12.dp),
             horizontalArrangement = Arrangement.spacedBy(8.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Text("✦", color = Color(0xFFEFD9CD), fontSize = 12.sp)
+            Image(
+                painter = painterResource(R.mipmap.ic_launcher_round),
+                contentDescription = null,
+                modifier = Modifier.size(16.dp).clip(RoundedCornerShape(4.dp)),
+            )
             Text(
                 "Added the checkout endpoint. Want me to wire the cart store next?",
                 color = Color(0xFFEFD9CD),

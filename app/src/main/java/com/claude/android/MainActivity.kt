@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
@@ -42,20 +43,26 @@ class MainActivity : ComponentActivity() {
 
 @Composable
 fun ClaudeApp() {
-    val context = LocalContext.current
+    val context   = LocalContext.current
     val dataStore = remember { DataStoreManager.get(context) }
-    val apiKey   by dataStore.apiKeyFlow.collectAsState(initial = "loading")
-    val darkTheme by dataStore.darkThemeFlow.collectAsState(initial = false)
+    val apiKey    by dataStore.apiKeyFlow.collectAsState(initial = "loading")
+    val themeMode by dataStore.themeModeFlow.collectAsState(initial = "system")
+    val systemDark = isSystemInDarkTheme()
 
     if (apiKey == "loading") return
 
+    val darkTheme = when (themeMode) {
+        "dark"  -> true
+        "light" -> false
+        else    -> systemDark  // "system" — follows OS setting
+    }
     val startDestination = if (apiKey.isNullOrBlank()) Screen.Login.route else Screen.Home.route
 
     ClaudeTheme(darkTheme = darkTheme) {
         ClaudeAppContent(
             startDestination = startDestination,
-            darkTheme = darkTheme,
-            onToggleDark = {},
+            darkTheme        = darkTheme,
+            themeMode        = themeMode,
         )
     }
 }
@@ -64,21 +71,20 @@ fun ClaudeApp() {
 private fun ClaudeAppContent(
     startDestination: String,
     darkTheme: Boolean,
-    onToggleDark: () -> Unit,
+    themeMode: String,
 ) {
-    val c = LocalClaudeColors.current
-    val context = LocalContext.current
+    val c         = LocalClaudeColors.current
+    val context   = LocalContext.current
     val dataStore = remember { DataStoreManager.get(context) }
-    val navController = rememberNavController()
+    val navController  = rememberNavController()
     val backstackEntry by navController.currentBackStackEntryAsState()
-    val currentRoute = backstackEntry?.destination?.route
+    val currentRoute   = backstackEntry?.destination?.route
 
-    var showDrawer by remember { mutableStateOf(false) }
-    var showProfilePopup by remember { mutableStateOf(false) }
+    var showDrawer         by remember { mutableStateOf(false) }
+    var showProfilePopup   by remember { mutableStateOf(false) }
     var showHeyClaudeOverlay by remember { mutableStateOf(false) }
-    var updateRelease by remember { mutableStateOf<GithubRelease?>(null) }
-    val darkState by dataStore.darkThemeFlow.collectAsState(initial = darkTheme)
-    val scope = rememberCoroutineScope()
+    var updateRelease      by remember { mutableStateOf<GithubRelease?>(null) }
+    val scope              = rememberCoroutineScope()
 
     LaunchedEffect(Unit) {
         val release = UpdateChecker.checkForUpdate(dataStore)
@@ -87,9 +93,7 @@ private fun ClaudeAppContent(
 
     val onLogout: () -> Unit = {
         scope.launch { dataStore.clearAll() }
-        navController.navigate(Screen.Login.route) {
-            popUpTo(0) { inclusive = true }
-        }
+        navController.navigate(Screen.Login.route) { popUpTo(0) { inclusive = true } }
     }
 
     val isLoginScreen  = currentRoute == Screen.Login.route ||
@@ -97,8 +101,7 @@ private fun ClaudeAppContent(
     val isBottomScreen = bottomNavScreens.any { s ->
         currentRoute == s.route || currentRoute?.startsWith(s.route + "?") == true
     }
-    val topBarScreens  = listOf(Screen.Home.route, Screen.Library.route, Screen.Settings.route)
-    val showTopBar     = currentRoute in topBarScreens
+    val showTopBar = currentRoute in listOf(Screen.Home.route, Screen.Library.route, Screen.Settings.route)
 
     Box(modifier = Modifier.fillMaxSize().background(c.bg)) {
         Column(modifier = Modifier.fillMaxSize()) {
@@ -115,8 +118,9 @@ private fun ClaudeAppContent(
                 ClaudeNavHost(
                     navController    = navController,
                     startDestination = startDestination,
-                    darkTheme        = darkState,
-                    onToggleDark     = { scope.launch { dataStore.saveDarkTheme(!darkState) } },
+                    darkTheme        = darkTheme,
+                    themeMode        = themeMode,
+                    onThemeModeChange = { mode -> scope.launch { dataStore.saveThemeMode(mode) } },
                     onLogout         = onLogout,
                 )
             }
@@ -172,10 +176,7 @@ private fun ClaudeAppContent(
                         restoreState = true
                     }
                 },
-                onSignOut = {
-                    showProfilePopup = false
-                    onLogout()
-                },
+                onSignOut = { showProfilePopup = false; onLogout() },
             )
         }
 

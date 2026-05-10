@@ -18,8 +18,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.claude.android.R
 import com.claude.android.data.local.DataStoreManager
 import com.claude.android.data.model.Chat
 import com.claude.android.data.repository.ChatRepository
@@ -80,12 +82,11 @@ fun ChatDrawer(
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                         modifier = Modifier.padding(start = 8.dp),
                     ) {
-                        Box(
-                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)).background(c.accent),
-                            contentAlignment = Alignment.Center,
-                        ) {
-                            Text("✦", color = Color.White, fontSize = 12.sp)
-                        }
+                        Image(
+                            painter = painterResource(R.mipmap.ic_launcher_round),
+                            contentDescription = null,
+                            modifier = Modifier.size(30.dp).clip(RoundedCornerShape(8.dp)),
+                        )
                         Text("Claude", fontFamily = InstrumentSerif, fontSize = 20.sp, color = c.ink)
                     }
                     Spacer(Modifier.weight(1f))

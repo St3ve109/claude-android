@@ -21,6 +21,7 @@ class DataStoreManager private constructor(private val ctx: Context) {
         val NOTIFICATIONS_ON    = booleanPreferencesKey("notifications_on")
         val HAPTICS_ON          = booleanPreferencesKey("haptics_on")
         val VOICE_NAME          = stringPreferencesKey("voice_name")
+        val THEME_MODE          = stringPreferencesKey("theme_mode") // "system" | "light" | "dark"
 
         @Volatile private var instance: DataStoreManager? = null
         fun get(context: Context) = instance ?: synchronized(this) {
@@ -30,7 +31,8 @@ class DataStoreManager private constructor(private val ctx: Context) {
 
     val apiKeyFlow: Flow<String?>             = ctx.dataStore.data.map { it[API_KEY] }
     val darkThemeFlow: Flow<Boolean>          = ctx.dataStore.data.map { it[DARK_THEME] ?: false }
-    val modelFlow: Flow<String>               = ctx.dataStore.data.map { it[MODEL] ?: "claude-opus-4-7" }
+    val modelFlow: Flow<String>               = ctx.dataStore.data.map { it[MODEL] ?: "claude-sonnet-4-6" }
+    val themeModeFlow: Flow<String>           = ctx.dataStore.data.map { it[THEME_MODE] ?: "system" }
     val lastSeenReleaseFlow: Flow<String?>    = ctx.dataStore.data.map { it[LAST_SEEN_RELEASE] }
     val userEmailFlow: Flow<String?>          = ctx.dataStore.data.map { it[USER_EMAIL] }
     val userNameFlow: Flow<String?>           = ctx.dataStore.data.map { it[USER_NAME] }
@@ -50,6 +52,7 @@ class DataStoreManager private constructor(private val ctx: Context) {
     suspend fun saveNotifications(on: Boolean)         = ctx.dataStore.edit { it[NOTIFICATIONS_ON]    = on }
     suspend fun saveHaptics(on: Boolean)               = ctx.dataStore.edit { it[HAPTICS_ON]          = on }
     suspend fun saveVoiceName(name: String)            = ctx.dataStore.edit { it[VOICE_NAME]          = name }
+    suspend fun saveThemeMode(mode: String)            = ctx.dataStore.edit { it[THEME_MODE]          = mode }
 
     suspend fun clearAll() = ctx.dataStore.edit { it.clear() }
 }

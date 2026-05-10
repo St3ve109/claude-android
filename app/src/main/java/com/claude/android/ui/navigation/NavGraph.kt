@@ -33,7 +33,8 @@ fun ClaudeNavHost(
     navController: NavHostController,
     startDestination: String,
     darkTheme: Boolean,
-    onToggleDark: () -> Unit,
+    themeMode: String,
+    onThemeModeChange: (String) -> Unit,
     onLogout: () -> Unit,
 ) {
     NavHost(
@@ -116,7 +117,11 @@ fun ClaudeNavHost(
             })
         }
         composable(Screen.Settings.route) {
-            SettingsScreen(darkTheme = darkTheme, onToggleDark = onToggleDark, onLogout = onLogout)
+            SettingsScreen(
+                themeMode = themeMode,
+                onThemeModeChange = onThemeModeChange,
+                onLogout = onLogout,
+            )
         }
         composable(Screen.Projects.route) {
             ProjectsScreen(
