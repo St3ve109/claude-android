@@ -1,5 +1,8 @@
 package com.claude.android.ui.components
 
+import android.net.Uri
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -15,8 +18,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import coil.compose.AsyncImage
 import com.claude.android.ui.theme.*
 
 @Composable
@@ -27,11 +32,49 @@ fun Composer(
     placeholder: String = "Reply to Claude…",
     modifier: Modifier = Modifier,
     enabled: Boolean = true,
+    onImagePicked: ((Uri) -> Unit)? = null,
 ) {
     val c = LocalClaudeColors.current
     val focused = remember { mutableStateOf(false) }
+    var pickedImageUri by remember { mutableStateOf<Uri?>(null) }
+
+    val imagePicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            pickedImageUri = uri
+            onImagePicked?.invoke(uri)
+        }
+    }
 
     Column(modifier = modifier.padding(horizontal = 12.dp, vertical = 8.dp)) {
+        // Image preview strip
+        pickedImageUri?.let { uri ->
+            Row(
+                modifier = Modifier.padding(bottom = 6.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+            ) {
+                Box {
+                    AsyncImage(
+                        model = uri,
+                        contentDescription = null,
+                        modifier = Modifier
+                            .size(56.dp)
+                            .clip(RoundedCornerShape(8.dp)),
+                        contentScale = ContentScale.Crop,
+                    )
+                    IconButton(
+                        onClick = { pickedImageUri = null },
+                        modifier = Modifier
+                            .size(18.dp)
+                            .align(Alignment.TopEnd),
+                    ) {
+                        Icon(Icons.Outlined.Close, "Remove", tint = Color.White, modifier = Modifier.size(12.dp))
+                    }
+                }
+            }
+        }
         // Chip row
         ComposerChips()
         Spacer(Modifier.height(4.dp))
@@ -66,10 +109,16 @@ fun Composer(
                 onTextLayout = {},
             )
             Row(verticalAlignment = Alignment.Bottom) {
-                IconButton(onClick = {}, modifier = Modifier.size(36.dp)) {
-                    Icon(Icons.Outlined.AttachFile, "Attach", tint = c.ink2, modifier = Modifier.size(20.dp))
-                }
-                IconButton(onClick = {}, modifier = Modifier.size(36.dp)) {
+                IconButton(
+                    onClick = {
+                        imagePicker.launch(
+                            androidx.activity.result.PickVisualMediaRequest(
+                                ActivityResultContracts.PickVisualMedia.ImageOnly
+                            )
+                        )
+                    },
+                    modifier = Modifier.size(36.dp),
+                ) {
                     Icon(Icons.Outlined.Image, "Image", tint = c.ink2, modifier = Modifier.size(20.dp))
                 }
                 IconButton(onClick = {}, modifier = Modifier.size(36.dp)) {

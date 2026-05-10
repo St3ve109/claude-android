@@ -14,15 +14,16 @@ import androidx.navigation.navArgument
 import com.claude.android.ui.screens.*
 
 sealed class Screen(val route: String) {
-    object Login    : Screen("login")
-    object Home     : Screen("home")
-    object Chat     : Screen("chat")
-    object Library  : Screen("library")
-    object Settings : Screen("settings")
-    object Projects : Screen("projects")
-    object Voice    : Screen("voice")
-    object Design   : Screen("design")
-    object Code     : Screen("code")
+    object Login      : Screen("login")
+    object ApiKeySetup: Screen("api_key_setup")
+    object Home       : Screen("home")
+    object Chat       : Screen("chat")
+    object Library    : Screen("library")
+    object Settings   : Screen("settings")
+    object Projects   : Screen("projects")
+    object Voice      : Screen("voice")
+    object Design     : Screen("design")
+    object Code       : Screen("code")
 }
 
 val bottomNavScreens = listOf(Screen.Home, Screen.Chat, Screen.Library, Screen.Settings)
@@ -45,13 +46,41 @@ fun ClaudeNavHost(
     ) {
         composable(Screen.Login.route) {
             LoginScreen(
-                onSuccess = {
-                    navController.navigate(Screen.Home.route) {
+                onGoogleAccount = { email, name ->
+                    val encodedEmail = java.net.URLEncoder.encode(email, "UTF-8")
+                    val encodedName  = java.net.URLEncoder.encode(name, "UTF-8")
+                    navController.navigate(
+                        Screen.ApiKeySetup.route + "?email=$encodedEmail&name=$encodedName"
+                    ) { popUpTo(Screen.Login.route) { inclusive = true } }
+                },
+                onUseApiKey = {
+                    navController.navigate(Screen.ApiKeySetup.route + "?email=&name=") {
                         popUpTo(Screen.Login.route) { inclusive = true }
                     }
                 },
             )
         }
+
+        composable(
+            route = Screen.ApiKeySetup.route + "?email={email}&name={name}",
+            arguments = listOf(
+                navArgument("email") { type = NavType.StringType; defaultValue = "" },
+                navArgument("name")  { type = NavType.StringType; defaultValue = "" },
+            ),
+        ) { back ->
+            val email = java.net.URLDecoder.decode(back.arguments?.getString("email") ?: "", "UTF-8")
+            val name  = java.net.URLDecoder.decode(back.arguments?.getString("name")  ?: "", "UTF-8")
+            ApiKeySetupScreen(
+                userName  = name,
+                userEmail = email,
+                onSuccess = {
+                    navController.navigate(Screen.Home.route) {
+                        popUpTo(0) { inclusive = true }
+                    }
+                },
+            )
+        }
+
         composable(Screen.Home.route) {
             HomeScreen(
                 onOpenChat      = { navController.navigate(Screen.Chat.route) },
@@ -59,6 +88,13 @@ fun ClaudeNavHost(
                 onOpenDesign    = { navController.navigate(Screen.Design.route) },
                 onOpenCode      = { navController.navigate(Screen.Code.route) },
                 onOpenProjects  = { navController.navigate(Screen.Projects.route) },
+                onOpenLibrary   = {
+                    navController.navigate(Screen.Library.route) {
+                        popUpTo(navController.graph.startDestinationId) { saveState = true }
+                        launchSingleTop = true
+                        restoreState = true
+                    }
+                },
             )
         }
         composable(
@@ -83,7 +119,12 @@ fun ClaudeNavHost(
             SettingsScreen(darkTheme = darkTheme, onToggleDark = onToggleDark, onLogout = onLogout)
         }
         composable(Screen.Projects.route) {
-            ProjectsScreen(onBack = { navController.popBackStack() })
+            ProjectsScreen(
+                onBack = { navController.popBackStack() },
+                onOpenProjectChat = { projectId ->
+                    navController.navigate(Screen.Chat.route + "?chatId=$projectId")
+                },
+            )
         }
         composable(Screen.Voice.route) {
             VoiceScreen(onBack = { navController.popBackStack() })

@@ -34,6 +34,8 @@ val GeistMono = FontFamily(
     Font(googleFont = GoogleFont("Geist Mono"), fontProvider = provider, weight = FontWeight.Medium),
 )
 
+val GeistSans = GeistFont
+
 val ClaudeTypography = Typography(
     displayLarge = TextStyle(
         fontFamily = InstrumentSerif,

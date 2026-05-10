@@ -44,10 +44,9 @@ class MainActivity : ComponentActivity() {
 fun ClaudeApp() {
     val context = LocalContext.current
     val dataStore = remember { DataStoreManager.get(context) }
-    val apiKey by dataStore.apiKeyFlow.collectAsState(initial = "loading")
+    val apiKey   by dataStore.apiKeyFlow.collectAsState(initial = "loading")
     val darkTheme by dataStore.darkThemeFlow.collectAsState(initial = false)
 
-    // Wait for DataStore to emit before deciding route
     if (apiKey == "loading") return
 
     val startDestination = if (apiKey.isNullOrBlank()) Screen.Login.route else Screen.Home.route
@@ -56,9 +55,7 @@ fun ClaudeApp() {
         ClaudeAppContent(
             startDestination = startDestination,
             darkTheme = darkTheme,
-            onToggleDark = {
-                /* handled inside SettingsScreen via DataStore */
-            },
+            onToggleDark = {},
         )
     }
 }
@@ -89,12 +86,14 @@ private fun ClaudeAppContent(
     }
 
     val onLogout: () -> Unit = {
+        scope.launch { dataStore.clearAll() }
         navController.navigate(Screen.Login.route) {
             popUpTo(0) { inclusive = true }
         }
     }
 
-    val isLoginScreen  = currentRoute == Screen.Login.route
+    val isLoginScreen  = currentRoute == Screen.Login.route ||
+                         currentRoute?.startsWith(Screen.ApiKeySetup.route) == true
     val isBottomScreen = bottomNavScreens.any { s ->
         currentRoute == s.route || currentRoute?.startsWith(s.route + "?") == true
     }
@@ -114,13 +113,11 @@ private fun ClaudeAppContent(
 
             Box(modifier = Modifier.weight(1f)) {
                 ClaudeNavHost(
-                    navController     = navController,
-                    startDestination  = startDestination,
-                    darkTheme         = darkState,
-                    onToggleDark      = {
-                        scope.launch { dataStore.saveDarkTheme(!darkState) }
-                    },
-                    onLogout          = onLogout,
+                    navController    = navController,
+                    startDestination = startDestination,
+                    darkTheme        = darkState,
+                    onToggleDark     = { scope.launch { dataStore.saveDarkTheme(!darkState) } },
+                    onLogout         = onLogout,
                 )
             }
 
@@ -145,6 +142,10 @@ private fun ClaudeAppContent(
         ) {
             ChatDrawer(
                 onClose = { showDrawer = false },
+                onNewChat = {
+                    showDrawer = false
+                    navController.navigate(Screen.Chat.route) { launchSingleTop = true }
+                },
                 onChatPick = { chat ->
                     showDrawer = false
                     navController.navigate(Screen.Chat.route + "?chatId=${chat.id}")
@@ -164,11 +165,16 @@ private fun ClaudeAppContent(
             ProfilePopup(
                 onDismiss = { showProfilePopup = false },
                 onNavigateToSettings = {
+                    showProfilePopup = false
                     navController.navigate(Screen.Settings.route) {
                         popUpTo(navController.graph.startDestinationId) { saveState = true }
                         launchSingleTop = true
                         restoreState = true
                     }
+                },
+                onSignOut = {
+                    showProfilePopup = false
+                    onLogout()
                 },
             )
         }

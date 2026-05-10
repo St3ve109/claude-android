@@ -1,6 +1,5 @@
 package com.claude.android.ui.screens
 
-import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyRow
@@ -16,13 +15,17 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.*
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.claude.android.data.local.DataStoreManager
 import com.claude.android.data.model.SampleData
+import com.claude.android.data.repository.ChatRepository
 import com.claude.android.ui.theme.*
+import java.time.LocalTime
 
 private data class ToolCard(
     val id: String,
@@ -41,6 +44,7 @@ private data class Suggestion(
     val sub: String,
     val swatchBg: Color,
     val swatchFg: Color,
+    val prompt: String,
 )
 
 @Composable
@@ -50,24 +54,43 @@ fun HomeScreen(
     onOpenDesign: () -> Unit,
     onOpenCode: () -> Unit,
     onOpenProjects: () -> Unit,
+    onOpenLibrary: () -> Unit,
 ) {
     val c = LocalClaudeColors.current
+    val context = LocalContext.current
+    val dataStore = remember { DataStoreManager.get(context) }
+    val userName  by dataStore.userNameFlow.collectAsState(initial = null)
+    val userEmail by dataStore.userEmailFlow.collectAsState(initial = null)
+    val sessions  by ChatRepository.sessions.collectAsState()
     val scrollState = rememberScrollState()
 
+    val displayName = userName
+        ?: userEmail?.substringBefore("@")?.split(".")?.joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+        ?: "there"
+
+    val greeting = when (LocalTime.now().hour) {
+        in 5..11  -> "Good morning,"
+        in 12..17 -> "Good afternoon,"
+        else      -> "Good evening,"
+    }
+
     val tools = listOf(
-        ToolCard("code",   "Claude Code",   "Plan, refactor, ship — with full repo context.", Icons.Outlined.Code, isDark = true),
-        ToolCard("design", "Claude Design", "Mocks, prototypes, slides — rendered live.",     Icons.Outlined.Brush, isNew = true, swatchBg = c.accent, swatchFg = Color.White),
-        ToolCard("research","Research",     "Multi-source briefs with citations.",             Icons.Outlined.MenuBook, swatchBg = c.swSage, swatchFg = c.swSageInk),
-        ToolCard("vision", "Vision",        "Read screenshots, PDFs, whiteboards.",           Icons.Outlined.Image, swatchBg = c.swSand, swatchFg = c.swSandInk),
-        ToolCard("voice",  "Voice",         "Hands-free conversations on the go.",            Icons.Outlined.Mic, swatchBg = c.swStone, swatchFg = c.swStoneInk),
+        ToolCard("code",    "Claude Code",    "Plan, refactor, ship — with full repo context.", Icons.Outlined.Code,     isDark = true),
+        ToolCard("design",  "Claude Design",  "Mocks, prototypes, slides — rendered live.",     Icons.Outlined.Brush,    isNew = true, swatchBg = c.accent, swatchFg = Color.White),
+        ToolCard("research","Research",       "Multi-source briefs with citations.",             Icons.Outlined.MenuBook, swatchBg = c.swSage,  swatchFg = c.swSageInk),
+        ToolCard("vision",  "Vision",         "Read screenshots, PDFs, whiteboards.",            Icons.Outlined.Image,    swatchBg = c.swSand,  swatchFg = c.swSandInk),
+        ToolCard("voice",   "Voice",          "Hands-free conversations on the go.",             Icons.Outlined.Mic,      swatchBg = c.swStone, swatchFg = c.swStoneInk),
+        ToolCard("projects","Projects",       "Organize your work with context.",                Icons.Outlined.Folder,   swatchBg = c.accentSoft, swatchFg = c.accentInk),
     )
 
     val suggestions = listOf(
-        Suggestion(Icons.Outlined.Edit, "Help me write", "Drafts, tone, edits", c.accentSoft, c.accentInk),
-        Suggestion(Icons.Outlined.AutoAwesome, "Brainstorm", "Generate ideas", c.swSage, c.swSageInk),
-        Suggestion(Icons.Outlined.MenuBook, "Summarize", "Articles, papers, PDFs", c.swSand, c.swSandInk),
-        Suggestion(Icons.Outlined.Code, "Code with me", "Plan, debug, ship", c.swStone, c.swStoneInk),
+        Suggestion(Icons.Outlined.Edit,        "Help me write",  "Drafts, tone, edits",       c.accentSoft, c.accentInk, "Help me write a "),
+        Suggestion(Icons.Outlined.AutoAwesome, "Brainstorm",     "Generate ideas",             c.swSage,     c.swSageInk, "Brainstorm ideas for "),
+        Suggestion(Icons.Outlined.MenuBook,    "Summarize",      "Articles, papers, PDFs",     c.swSand,     c.swSandInk, "Summarize this: "),
+        Suggestion(Icons.Outlined.Code,        "Code with me",   "Plan, debug, ship",          c.swStone,    c.swStoneInk,"Help me code "),
     )
+
+    val recentChats = if (sessions.isNotEmpty()) sessions.map { it.chat } else SampleData.recents
 
     Column(
         modifier = Modifier
@@ -79,19 +102,19 @@ fun HomeScreen(
         Column(modifier = Modifier.padding(start = 24.dp, top = 24.dp, end = 24.dp)) {
             Text(
                 buildAnnotatedString {
-                    append("Good afternoon, ")
+                    append("$greeting ")
                     withStyle(SpanStyle(color = c.accent, fontStyle = FontStyle.Italic, fontFamily = InstrumentSerif)) {
-                        append("Avery")
+                        append(displayName)
                     }
                 },
                 fontFamily = InstrumentSerif,
-                fontSize = 40.sp,
+                fontSize = 38.sp,
                 lineHeight = 44.sp,
                 color = c.ink,
             )
             Spacer(Modifier.height(8.dp))
             Text(
-                "How can I help you think through something today?",
+                "How can I help you today?",
                 style = MaterialTheme.typography.bodyLarge,
                 color = c.muted,
             )
@@ -109,10 +132,11 @@ fun HomeScreen(
                     tool = tool,
                     onClick = {
                         when (tool.id) {
-                            "voice" -> onOpenVoice()
-                            "design" -> onOpenDesign()
-                            "code" -> onOpenCode()
-                            else -> onOpenChat()
+                            "voice"    -> onOpenVoice()
+                            "design"   -> onOpenDesign()
+                            "code"     -> onOpenCode()
+                            "projects" -> onOpenProjects()
+                            else       -> onOpenChat()
                         }
                     },
                 )
@@ -123,7 +147,6 @@ fun HomeScreen(
 
         // Suggested section
         SectionHeader("Suggested")
-
         Column(modifier = Modifier.padding(horizontal = 24.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 suggestions.take(2).forEach { s ->
@@ -149,12 +172,22 @@ fun HomeScreen(
             verticalAlignment = Alignment.CenterVertically,
         ) {
             Text("Recent", style = MaterialTheme.typography.labelMedium, color = c.muted)
-            Text("See all", style = MaterialTheme.typography.labelMedium, color = c.accent)
+            Text(
+                "See all",
+                style = MaterialTheme.typography.labelMedium,
+                color = c.accent,
+                modifier = Modifier.clickable(onClick = onOpenLibrary),
+            )
         }
 
         Column(modifier = Modifier.padding(horizontal = 12.dp)) {
-            SampleData.recents.forEach { chat ->
-                RecentItem(title = chat.title, preview = chat.preview, time = chat.timestamp, onClick = onOpenChat)
+            recentChats.take(5).forEach { chat ->
+                RecentItem(
+                    title   = chat.title,
+                    preview = chat.preview,
+                    time    = chat.timestamp,
+                    onClick = onOpenChat,
+                )
             }
         }
 
@@ -174,16 +207,13 @@ private fun ToolCardItem(tool: ToolCard, onClick: () -> Unit) {
             .clip(RoundedCornerShape(18.dp))
             .background(
                 if (tool.name == "Claude Design")
-                    androidx.compose.ui.graphics.Brush.linearGradient(
-                        listOf(c.accentSoft, c.surface)
-                    )
+                    androidx.compose.ui.graphics.Brush.linearGradient(listOf(c.accentSoft, c.surface))
                 else androidx.compose.ui.graphics.Brush.linearGradient(listOf(bg, bg))
             )
             .border(1.dp, border, RoundedCornerShape(18.dp))
             .clickable(onClick = onClick)
             .padding(12.dp),
     ) {
-        // "New" badge
         if (tool.isNew) {
             Box(
                 modifier = Modifier
@@ -276,17 +306,12 @@ private fun RecentItem(title: String, preview: String, time: String, onClick: ()
 }
 
 @Composable
-private fun SectionHeader(text: String, action: String? = null, onAction: () -> Unit = {}) {
+private fun SectionHeader(text: String) {
     val c = LocalClaudeColors.current
-    Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 8.dp),
-        horizontalArrangement = Arrangement.SpaceBetween,
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Text(text, style = MaterialTheme.typography.labelMedium, color = c.muted)
-        if (action != null) {
-            Text(action, style = MaterialTheme.typography.labelMedium, color = c.accent,
-                modifier = Modifier.clickable(onClick = onAction))
-        }
-    }
+    Text(
+        text,
+        modifier = Modifier.padding(horizontal = 24.dp, vertical = 8.dp),
+        style = MaterialTheme.typography.labelMedium,
+        color = c.muted,
+    )
 }

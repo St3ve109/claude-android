@@ -30,6 +30,7 @@ data class Project(
     val fileCount: Int,
     val swatchColor: Long,
     val icon: ProjectIcon,
+    val systemPrompt: String = "",
 )
 
 enum class ProjectIcon { SPARKLE, BOOK, EDIT, GRID }

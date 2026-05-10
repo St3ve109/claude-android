@@ -1,14 +1,15 @@
 package com.claude.android.ui.screens
 
+import android.app.Activity
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.text.BasicTextField
-import androidx.compose.foundation.text.KeyboardActions
-import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.*
 import androidx.compose.material3.*
@@ -17,225 +18,162 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalUriHandler
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.lifecycle.viewmodel.compose.viewModel
+import com.google.android.gms.auth.api.signin.GoogleSignIn
+import com.google.android.gms.auth.api.signin.GoogleSignInOptions
 import com.claude.android.ui.theme.*
-import com.claude.android.ui.viewmodel.LoginViewModel
 
 @Composable
-fun LoginScreen(onSuccess: () -> Unit) {
-    val vm: LoginViewModel = viewModel()
-    val state by vm.state.collectAsState()
-    val uriHandler = LocalUriHandler.current
-    var showKey by remember { mutableStateOf(false) }
-    var showHelp by remember { mutableStateOf(false) }
-
-    LaunchedEffect(state.success) {
-        if (state.success) onSuccess()
-    }
-
+fun LoginScreen(
+    onGoogleAccount: (email: String, name: String) -> Unit,
+    onUseApiKey: () -> Unit,
+) {
     val c = LocalClaudeColors.current
+    val context = LocalContext.current
+
+    val googleLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.StartActivityForResult()
+    ) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val task = GoogleSignIn.getSignedInAccountFromIntent(result.data)
+            try {
+                val account = task.result
+                val email = account?.email ?: return@rememberLauncherForActivityResult
+                val name = account?.displayName
+                    ?: email.substringBefore("@")
+                        .replace(".", " ")
+                        .split(" ")
+                        .joinToString(" ") { it.replaceFirstChar { c -> c.uppercase() } }
+                onGoogleAccount(email, name)
+            } catch (_: Exception) {
+                onUseApiKey()
+            }
+        }
+    }
 
     Box(
         modifier = Modifier
             .fillMaxSize()
             .background(c.bg)
             .statusBarsPadding()
-            .navigationBarsPadding()
-            .imePadding(),
+            .navigationBarsPadding(),
         contentAlignment = Alignment.Center,
     ) {
         Column(
             modifier = Modifier
                 .fillMaxWidth()
-                .padding(24.dp),
+                .padding(horizontal = 28.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(20.dp),
+            verticalArrangement = Arrangement.spacedBy(0.dp),
         ) {
-            // Logo
+            // Logo mark
             Box(
                 modifier = Modifier
-                    .size(64.dp)
-                    .clip(RoundedCornerShape(18.dp))
+                    .size(72.dp)
+                    .clip(RoundedCornerShape(22.dp))
                     .background(c.accent),
                 contentAlignment = Alignment.Center,
             ) {
-                Text("✦", color = Color.White, fontSize = 28.sp)
+                Text("✦", color = Color.White, fontSize = 32.sp)
             }
 
-            Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                Text(
-                    "Welcome to Claude",
-                    fontFamily = InstrumentSerif,
-                    fontSize = 32.sp,
-                    color = c.ink,
-                    lineHeight = 36.sp,
-                )
-                Spacer(Modifier.height(6.dp))
-                Text(
-                    "Enter your Anthropic API key to get started.",
-                    style = MaterialTheme.typography.bodyMedium,
-                    color = c.muted,
-                    textAlign = TextAlign.Center,
-                )
-            }
+            Spacer(Modifier.height(24.dp))
 
-            // API key field
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("API Key", style = MaterialTheme.typography.labelLarge, color = c.ink2)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(14.dp))
-                        .background(c.surface)
-                        .border(
-                            1.dp,
-                            if (state.error != null) Color(0xFFC0392B) else c.bg2,
-                            RoundedCornerShape(14.dp),
-                        )
-                        .padding(horizontal = 16.dp, vertical = 14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    BasicTextField(
-                        value = state.apiKey,
-                        onValueChange = vm::onKeyChange,
-                        modifier = Modifier.weight(1f),
-                        textStyle = MaterialTheme.typography.bodyMedium.copy(
-                            color = c.ink,
-                            fontFamily = GeistMono,
-                        ),
-                        visualTransformation = if (showKey) VisualTransformation.None
-                                               else PasswordVisualTransformation(),
-                        keyboardOptions = KeyboardOptions(
-                            keyboardType = KeyboardType.Password,
-                            imeAction = ImeAction.Done,
-                        ),
-                        keyboardActions = KeyboardActions(onDone = { vm.submit() }),
-                        decorationBox = { inner ->
-                            if (state.apiKey.isEmpty()) {
-                                Text(
-                                    "sk-ant-api03-…",
-                                    color = c.muted,
-                                    fontFamily = GeistMono,
-                                    fontSize = 13.sp,
-                                )
-                            }
-                            inner()
-                        },
-                        singleLine = true,
-                    )
-                    IconButton(
-                        onClick = { showKey = !showKey },
-                        modifier = Modifier.size(24.dp),
-                    ) {
-                        Icon(
-                            if (showKey) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                            contentDescription = if (showKey) "Hide" else "Show",
-                            tint = c.muted,
-                            modifier = Modifier.size(18.dp),
-                        )
-                    }
-                }
+            Text(
+                "Welcome to Claude",
+                fontFamily = InstrumentSerif,
+                fontSize = 34.sp,
+                color = c.ink,
+                lineHeight = 38.sp,
+                textAlign = TextAlign.Center,
+            )
+            Spacer(Modifier.height(8.dp))
+            Text(
+                "Your personal AI assistant, always ready to help.",
+                style = MaterialTheme.typography.bodyLarge,
+                color = c.muted,
+                textAlign = TextAlign.Center,
+                lineHeight = 22.sp,
+            )
 
-                AnimatedVisibility(visible = state.error != null) {
-                    Text(
-                        state.error ?: "",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = Color(0xFFC0392B),
-                    )
-                }
-            }
+            Spacer(Modifier.height(36.dp))
 
-            // Continue button
+            // Continue with Google
             Box(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(RoundedCornerShape(14.dp))
-                    .background(if (state.isLoading) c.muted2 else c.accent)
-                    .clickable(enabled = !state.isLoading) { vm.submit() }
+                    .background(c.surface)
+                    .border(1.dp, c.bg2, RoundedCornerShape(14.dp))
+                    .clickable {
+                        val gso = GoogleSignInOptions.Builder(GoogleSignInOptions.DEFAULT_SIGN_IN)
+                            .requestEmail()
+                            .requestProfile()
+                            .build()
+                        val client = GoogleSignIn.getClient(context, gso)
+                        client.signOut().addOnCompleteListener {
+                            googleLauncher.launch(client.signInIntent)
+                        }
+                    }
                     .padding(vertical = 16.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (state.isLoading) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    // Google "G" logo colours
+                    Box(
+                        modifier = Modifier.size(20.dp).clip(CircleShape),
+                        contentAlignment = Alignment.Center,
                     ) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(16.dp),
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                        )
                         Text(
-                            "Verifying…",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = Color.White,
+                            "G",
+                            fontSize = 14.sp,
+                            color = Color(0xFF4285F4),
+                            fontFamily = GeistSans,
                         )
                     }
-                } else {
                     Text(
-                        "Continue",
+                        "Continue with Google",
                         style = MaterialTheme.typography.titleSmall,
-                        color = Color.White,
+                        color = c.ink,
                     )
                 }
             }
 
-            // Get API key link
-            Text(
-                "Get an API key at console.anthropic.com",
-                style = MaterialTheme.typography.bodySmall,
-                color = c.accent,
-                modifier = Modifier.clickable {
-                    uriHandler.openUri("https://console.anthropic.com/settings/keys")
-                },
-            )
+            Spacer(Modifier.height(10.dp))
 
-            // Help accordion
-            Column(
+            // Use API key
+            Box(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .clip(RoundedCornerShape(12.dp))
-                    .background(c.surface)
-                    .border(1.dp, c.bg2, RoundedCornerShape(12.dp)),
+                    .clip(RoundedCornerShape(14.dp))
+                    .background(c.accentSoft)
+                    .clickable(onClick = onUseApiKey)
+                    .padding(vertical = 16.dp),
+                contentAlignment = Alignment.Center,
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { showHelp = !showHelp }
-                        .padding(14.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
+                Text(
+                    "Sign in with API Key",
+                    style = MaterialTheme.typography.titleSmall,
+                    color = c.accentInk,
+                )
+            }
+
+            Spacer(Modifier.height(28.dp))
+
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                listOf("Terms of Service", "·", "Privacy Policy").forEach { item ->
                     Text(
-                        "What is an API key?",
-                        style = MaterialTheme.typography.bodyMedium,
-                        color = c.ink,
-                    )
-                    Icon(
-                        if (showHelp) Icons.Outlined.ExpandLess else Icons.Outlined.ExpandMore,
-                        null,
-                        tint = c.muted,
-                        modifier = Modifier.size(18.dp),
-                    )
-                }
-                AnimatedVisibility(visible = showHelp) {
-                    Text(
-                        "An API key lets this app talk to Claude on your behalf. " +
-                        "It's linked to your Anthropic account and billed per use. " +
-                        "Your key is stored only on this device and never sent anywhere except Anthropic's servers.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = c.muted,
-                        modifier = Modifier.padding(start = 14.dp, end = 14.dp, bottom = 14.dp),
-                        lineHeight = 18.sp,
+                        item,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = if (item == "·") c.muted2 else c.muted,
                     )
                 }
             }

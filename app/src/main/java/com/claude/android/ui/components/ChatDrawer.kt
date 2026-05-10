@@ -1,10 +1,5 @@
 package com.claude.android.ui.components
 
-import androidx.compose.animation.core.tween
-import androidx.compose.animation.fadeIn
-import androidx.compose.animation.fadeOut
-import androidx.compose.animation.slideInHorizontally
-import androidx.compose.animation.slideOutHorizontally
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,29 +17,40 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.claude.android.data.local.DataStoreManager
 import com.claude.android.data.model.Chat
 import com.claude.android.data.repository.ChatRepository
 import com.claude.android.ui.theme.*
 
 @Composable
-fun ChatDrawer(onClose: () -> Unit, onChatPick: (Chat) -> Unit) {
+fun ChatDrawer(
+    onClose: () -> Unit,
+    onNewChat: () -> Unit,
+    onChatPick: (Chat) -> Unit,
+) {
     val c = LocalClaudeColors.current
-    val sessions by ChatRepository.sessions.collectAsState()
-    val pinnedChats = listOf<Chat>()
-    val recentChats = if (sessions.isNotEmpty()) {
-        sessions.map { it.chat }
-    } else {
-        listOf(
-            Chat("2", "Q3 roadmap synthesis", "14 interviews · themes", "1h"),
-            Chat("3", "CSS grid vs flex", "Code · explanation", "Yest"),
-            Chat("4", "Translation: clause 4.2", "Spanish + plain summary", "Mon"),
-            Chat("5", "Reading list — DS rewrite", "8 articles, ranked", "Mon"),
-            Chat("6", "Investor update — March", "Outline + first draft", "Mar 28"),
-        )
-    }
+    val context = LocalContext.current
+    val dataStore = remember { DataStoreManager.get(context) }
+    val sessions  by ChatRepository.sessions.collectAsState()
+    val userEmail by dataStore.userEmailFlow.collectAsState(initial = null)
+    val userName  by dataStore.userNameFlow.collectAsState(initial = null)
+
+    val recentChats = if (sessions.isNotEmpty()) sessions.map { it.chat }
+    else listOf(
+        Chat("2", "Q3 roadmap synthesis", "14 interviews · themes", "1h"),
+        Chat("3", "CSS grid vs flex", "Code · explanation", "Yest"),
+        Chat("4", "Translation: clause 4.2", "Spanish + plain summary", "Mon"),
+        Chat("5", "Reading list — DS rewrite", "8 articles, ranked", "Mon"),
+        Chat("6", "Investor update — March", "Outline + first draft", "Mar 28"),
+    )
+
     var query by remember { mutableStateOf("") }
+    val displayName  = userName ?: userEmail?.substringBefore("@")?.replaceFirstChar { it.uppercase() } ?: "You"
+    val displayEmail = userEmail ?: "Add your API key in Settings"
+    val initials = displayName.split(" ").mapNotNull { it.firstOrNull()?.toString() }.take(2).joinToString("")
 
     Box(modifier = Modifier.fillMaxSize()) {
         // Backdrop
@@ -95,7 +101,7 @@ fun ChatDrawer(onClose: () -> Unit, onChatPick: (Chat) -> Unit) {
                         .padding(horizontal = 12.dp, vertical = 6.dp)
                         .clip(RoundedCornerShape(12.dp))
                         .background(c.accentSoft)
-                        .clickable { onClose() }
+                        .clickable(onClick = onNewChat)
                         .padding(12.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(10.dp),
@@ -135,15 +141,11 @@ fun ChatDrawer(onClose: () -> Unit, onChatPick: (Chat) -> Unit) {
                 LazyColumn(
                     modifier = Modifier.weight(1f).padding(horizontal = 12.dp, vertical = 4.dp),
                 ) {
-                    if (pinnedChats.isNotEmpty()) {
-                        item { DrawerSectionHeader("Pinned") }
-                        items(pinnedChats) { chat ->
-                            DrawerChatItem(chat, isPinned = true, c = c) { onChatPick(chat); onClose() }
-                        }
-                    }
                     item { DrawerSectionHeader("Recent") }
-                    items(recentChats.filter { chat -> query.isEmpty() || chat.title.contains(query, ignoreCase = true) }) { chat ->
-                        DrawerChatItem(chat, isPinned = false, c = c) { onChatPick(chat); onClose() }
+                    items(recentChats.filter { chat ->
+                        query.isEmpty() || chat.title.contains(query, ignoreCase = true)
+                    }) { chat ->
+                        DrawerChatItem(chat, c = c) { onChatPick(chat) }
                     }
                 }
 
@@ -157,13 +159,10 @@ fun ChatDrawer(onClose: () -> Unit, onChatPick: (Chat) -> Unit) {
                     Box(
                         modifier = Modifier.size(36.dp).clip(CircleShape).background(c.accent),
                         contentAlignment = Alignment.Center,
-                    ) { Text("A", fontFamily = InstrumentSerif, fontSize = 15.sp, color = Color.White) }
+                    ) { Text(initials.ifEmpty { "?" }, fontFamily = InstrumentSerif, fontSize = 15.sp, color = Color.White) }
                     Column(Modifier.weight(1f)) {
-                        Text("Avery Chen", style = MaterialTheme.typography.titleSmall, color = c.ink)
-                        Text("Pro plan", style = MaterialTheme.typography.labelSmall, color = c.muted)
-                    }
-                    IconButton(onClick = {}) {
-                        Icon(Icons.Outlined.MoreHoriz, "More", tint = c.muted)
+                        Text(displayName, style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1)
+                        Text(displayEmail, style = MaterialTheme.typography.labelSmall, color = c.muted, maxLines = 1)
                     }
                 }
             }
@@ -183,7 +182,7 @@ private fun DrawerSectionHeader(text: String) {
 }
 
 @Composable
-private fun DrawerChatItem(chat: Chat, isPinned: Boolean, c: ClaudeColors, onClick: () -> Unit) {
+private fun DrawerChatItem(chat: Chat, c: ClaudeColors, onClick: () -> Unit) {
     Row(
         modifier = Modifier
             .fillMaxWidth()
@@ -193,11 +192,7 @@ private fun DrawerChatItem(chat: Chat, isPinned: Boolean, c: ClaudeColors, onCli
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        if (isPinned) {
-            Icon(Icons.Outlined.PushPin, "Pinned", tint = c.accent, modifier = Modifier.size(14.dp))
-        } else {
-            Box(Modifier.size(8.dp).clip(CircleShape).background(c.accent.copy(alpha = 0.4f)))
-        }
+        Box(Modifier.size(8.dp).clip(CircleShape).background(c.accent.copy(alpha = 0.4f)))
         Column(Modifier.weight(1f)) {
             Text(chat.title, style = MaterialTheme.typography.titleSmall, color = c.ink, maxLines = 1)
             Text(chat.preview, style = MaterialTheme.typography.bodySmall, color = c.muted, maxLines = 1)

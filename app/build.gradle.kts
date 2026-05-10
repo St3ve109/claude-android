@@ -85,5 +85,8 @@ dependencies {
     implementation(libs.retrofit.gson)
     implementation(libs.okhttp.logging)
 
+    implementation(libs.play.services.auth)
+    implementation(libs.coil.compose)
+
     debugImplementation(libs.compose.ui.tooling)
 }

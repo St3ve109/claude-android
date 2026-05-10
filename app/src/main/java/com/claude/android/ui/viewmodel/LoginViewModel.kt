@@ -27,6 +27,13 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
 
     fun onKeyChange(key: String) = _state.update { it.copy(apiKey = key, error = null) }
 
+    fun saveUserProfile(email: String, name: String) {
+        viewModelScope.launch {
+            dataStore.saveUserEmail(email)
+            dataStore.saveUserName(name)
+        }
+    }
+
     fun submit() {
         val key = _state.value.apiKey.trim()
         if (key.isBlank()) {
@@ -36,7 +43,6 @@ class LoginViewModel(application: Application) : AndroidViewModel(application) {
         _state.update { it.copy(isLoading = true, error = null) }
         viewModelScope.launch {
             try {
-                // Validate with a minimal test call
                 var got = false
                 AnthropicClient.stream(
                     apiKey = key,
