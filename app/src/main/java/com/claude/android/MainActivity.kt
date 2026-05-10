@@ -7,12 +7,13 @@ import androidx.activity.enableEdgeToEdge
 import androidx.compose.animation.*
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.*
+import android.content.res.Configuration
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.isSystemInDarkTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -47,7 +48,8 @@ fun ClaudeApp() {
     val dataStore = remember { DataStoreManager.get(context) }
     val apiKey    by dataStore.apiKeyFlow.collectAsState(initial = "loading")
     val themeMode by dataStore.themeModeFlow.collectAsState(initial = "system")
-    val systemDark = isSystemInDarkTheme()
+    val configuration = LocalConfiguration.current
+    val systemDark = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
 
     if (apiKey == "loading") return
 

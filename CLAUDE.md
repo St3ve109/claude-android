@@ -191,14 +191,24 @@ Image(
 
 1. **"File has not been read yet"** — The `Edit` tool requires a prior `Read` of the same file in the session. If you get this error, `Read` the file first, then `Edit`.
 
-2. **Import `androidx.compose.foundation.Image`** — This import does not exist. The correct import is `androidx.compose.foundation.*` (wildcard) or nothing (it comes from `androidx.compose.foundation`). Use `import androidx.compose.foundation.*`.
+2. **`Image` composable vs `Icons.Outlined.Image`** — Files that import `androidx.compose.material.icons.outlined.*` will have `Icons.Outlined.Image` (an extension property, not a function) in scope. If you add an `Image(painter = ...)` composable call in such a file and the file does NOT have `import androidx.compose.foundation.*`, the compiler will pick `Icons.Outlined.Image` and fail with "None of the following candidates is applicable because of a receiver type mismatch". Fix: add `import androidx.compose.foundation.Image` explicitly (or use the `foundation.*` wildcard). This already bit `ChatDrawer.kt`.
 
-3. **Adding a new Screen** — Add it to `sealed class Screen` in `NavGraph.kt`, add a `composable()` block in `ClaudeNavHost`, and add navigation calls wherever needed. If it should appear in the bottom nav, add it to `bottomNavScreens`.
+3. **`isSystemInDarkTheme()` is not importable from `material3`** — Despite being listed in Material3 docs, `import androidx.compose.material3.isSystemInDarkTheme` fails to compile in this project setup. Use the platform API instead:
+   ```kotlin
+   import android.content.res.Configuration
+   import androidx.compose.ui.platform.LocalConfiguration
+   // Inside a composable:
+   val configuration = LocalConfiguration.current
+   val systemDark = configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES
+   ```
+   This is what `MainActivity.kt` uses. Do not change it back to the material3 import.
 
-4. **ViewModel scope** — Always pass `key = chatId ?: "new_chat"` to `viewModel()` in `ChatScreen`. Without this, back-navigating and re-opening a chat can show stale state.
+4. **Adding a new Screen** — Add it to `sealed class Screen` in `NavGraph.kt`, add a `composable()` block in `ClaudeNavHost`, and add navigation calls wherever needed. If it should appear in the bottom nav, add it to `bottomNavScreens`.
 
-5. **URL-encoding nav args** — The Login→ApiKeySetup route passes email/name as query params. Always `URLEncoder.encode(..., "UTF-8")` before navigating and `URLDecoder.decode(..., "UTF-8")` in the receiving composable.
+5. **ViewModel scope** — Always pass `key = chatId ?: "new_chat"` to `viewModel()` in `ChatScreen`. Without this, back-navigating and re-opening a chat can show stale state.
 
-6. **No Hilt** — Do not add Hilt. Use `DataStoreManager.get(context)` or `remember { DataStoreManager.get(context) }` inside composables.
+6. **URL-encoding nav args** — The Login→ApiKeySetup route passes email/name as query params. Always `URLEncoder.encode(..., "UTF-8")` before navigating and `URLDecoder.decode(..., "UTF-8")` in the receiving composable.
 
-7. **Theme colors** — Always use `LocalClaudeColors.current` tokens. Never hardcode colors except for one-off accent shades inside static content (diff viewer, code blocks).
+7. **No Hilt** — Do not add Hilt. Use `DataStoreManager.get(context)` or `remember { DataStoreManager.get(context) }` inside composables.
+
+8. **Theme colors** — Always use `LocalClaudeColors.current` tokens. Never hardcode colors except for one-off accent shades inside static content (diff viewer, code blocks).
