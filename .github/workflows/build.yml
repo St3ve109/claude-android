@@ -1,0 +1,152 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [main, master]
+  pull_request:
+    branches: [main, master]
+  workflow_dispatch:
+
+jobs:
+  build:
+    name: Build APKs
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: 8.9
+          cache-read-only: false
+
+      - name: Generate Gradle wrapper
+        run: gradle wrapper --gradle-version 8.9
+
+      - name: Grant execute permission for gradlew
+        run: chmod +x gradlew
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      # --- Debug builds (always) ---
+      - name: Build phone debug APK
+        run: ./gradlew :app:assembleDebug --no-daemon
+
+      - name: Build watch debug APK
+        run: ./gradlew :wear:assembleDebug --no-daemon
+
+      # --- Release build (only on push to main, with keystore secret) ---
+      - name: Decode release keystore
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master') && env.KEYSTORE_BASE64 != ''
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+        run: |
+          echo "$KEYSTORE_BASE64" | base64 --decode > app/build/keystore.jks
+
+      - name: Build phone release APK
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+        run: ./gradlew :app:assembleRelease --no-daemon
+
+      - name: Build watch release APK
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        run: ./gradlew :wear:assembleRelease --no-daemon
+
+      # --- Upload artifacts ---
+      - name: Upload phone debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-phone-debug
+          path: app/build/outputs/apk/debug/app-debug.apk
+          retention-days: 30
+
+      - name: Upload watch debug APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-watch-debug
+          path: wear/build/outputs/apk/debug/wear-debug.apk
+          retention-days: 30
+
+      - name: Upload phone release APK
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-phone-release
+          path: app/build/outputs/apk/release/app-release.apk
+          retention-days: 90
+
+      - name: Upload watch release APK
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: actions/upload-artifact@v4
+        with:
+          name: claude-watch-release
+          path: wear/build/outputs/apk/release/wear-release.apk
+          retention-days: 90
+
+      # --- Create GitHub Release (main branch only) ---
+      - name: Generate version tag
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        id: version
+        run: |
+          DATE=$(date +'%Y.%m.%d')
+          SHORT_SHA=$(echo "${{ github.sha }}" | cut -c1-7)
+          echo "tag=v${DATE}-${SHORT_SHA}" >> $GITHUB_OUTPUT
+          echo "name=Claude Android ${DATE}" >> $GITHUB_OUTPUT
+
+      - name: Prepare release APKs
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        run: |
+          mkdir -p release-assets
+          # Copy whichever APKs were built
+          cp app/build/outputs/apk/release/app-release.apk release-assets/claude-phone-${{ steps.version.outputs.tag }}.apk 2>/dev/null || \
+          cp app/build/outputs/apk/debug/app-debug.apk release-assets/claude-phone-${{ steps.version.outputs.tag }}.apk
+          cp wear/build/outputs/apk/release/wear-release.apk release-assets/claude-watch-${{ steps.version.outputs.tag }}.apk 2>/dev/null || \
+          cp wear/build/outputs/apk/debug/wear-debug.apk release-assets/claude-watch-${{ steps.version.outputs.tag }}.apk
+
+      - name: Create GitHub Release
+        if: github.event_name == 'push' && (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/master')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          name: ${{ steps.version.outputs.name }}
+          body: |
+            ## Claude Android — ${{ steps.version.outputs.name }}
+
+            Built from commit `${{ github.sha }}` on `${{ github.ref_name }}`.
+
+            ### Install
+            1. Download `claude-phone-*.apk` to your Android phone
+            2. Enable **Install unknown apps** in Settings → Security
+            3. Open the APK file and install
+            4. Download `claude-watch-*.apk` and install via ADB (see INSTALL.md for details)
+
+            The app checks for updates automatically on launch.
+          files: |
+            release-assets/claude-phone-${{ steps.version.outputs.tag }}.apk
+            release-assets/claude-watch-${{ steps.version.outputs.tag }}.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
