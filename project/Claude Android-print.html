@@ -1,0 +1,199 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Claude — Android (Print)</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Geist:wght@300;400;500;600;700&family=Geist+Mono:wght@400;500&family=Instrument+Serif:ital@0;1&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="styles.css" />
+  <style>
+    @page { size: landscape; margin: 0.5cm; }
+    html, body { background: #ffffff !important; }
+    * { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+    body { margin: 0; }
+
+    .print-page {
+      width: 100%;
+      min-height: 100vh;
+      padding: 22px 28px 14px;
+      display: flex;
+      flex-direction: column;
+      box-sizing: border-box;
+      background: #ffffff;
+      page-break-after: always;
+      break-after: page;
+    }
+    .print-page:last-child { page-break-after: auto; break-after: auto; }
+    .print-head {
+      display: flex; align-items: baseline; justify-content: space-between;
+      border-bottom: 1px solid rgba(31, 29, 26, 0.12);
+      padding-bottom: 10px; margin-bottom: 18px;
+    }
+    .print-title {
+      font-family: 'Instrument Serif', serif;
+      font-size: 26px; line-height: 1; color: #1F1D1A; letter-spacing: -0.01em;
+    }
+    .print-title em { color: #C96442; font-style: italic; }
+    .print-meta {
+      font-family: 'Geist', system-ui, sans-serif;
+      font-size: 11px; color: #8A857C;
+      letter-spacing: 0.04em; text-transform: uppercase;
+    }
+    .print-row {
+      flex: 1;
+      display: flex; gap: 22px;
+      align-items: center; justify-content: center;
+      flex-wrap: nowrap;
+    }
+    .print-frame {
+      display: flex; flex-direction: column; align-items: center; gap: 8px;
+      break-inside: avoid;
+    }
+    .print-frame.scaled { transform: scale(0.78); transform-origin: center top; }
+    .print-caption {
+      font-family: 'Geist', system-ui, sans-serif;
+      font-size: 11px; color: #1F1D1A;
+      letter-spacing: 0.04em; text-transform: uppercase; font-weight: 500;
+    }
+    .print-caption .sub { color: #8A857C; font-weight: 400; margin-left: 8px; text-transform: none; letter-spacing: 0; }
+
+    @media print {
+      .screen-enter, .pop, .bubble, .hc-edge::before, .hc-edge::after,
+      .hc-cap-dot, .hc-viz span, .hc-action.primary::before, .hc-action.primary::after,
+      .typing span { animation: none !important; }
+      .caret { display: none !important; }
+    }
+
+    .drawer-backdrop, .drawer { display: none !important; }
+  </style>
+  <template id="__bundler_thumbnail">
+    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100">
+      <rect width="100" height="100" fill="#F4EFE6"/>
+      <text x="50" y="62" text-anchor="middle" font-family="Instrument Serif, serif" font-size="44" fill="#C96442" font-style="italic">C</text>
+    </svg>
+  </template>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script>window.__SKIP_DEFAULT_RENDER = true;</script>
+  <script src="https://unpkg.com/react@18.3.1/umd/react.development.js" integrity="sha384-hD6/rw4ppMLGNu3tX5cjIb+uRZ7UkRJ6BPkLpg4hAu/6onKUg4lLsHAs9EBPT82L" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/react-dom@18.3.1/umd/react-dom.development.js" integrity="sha384-u6aeetuaXnQ38mYT8rp6sbXaQe3NL9t+IBXmnYxwkUI2Hw4bsp2Wvmx4yRQF1uAm" crossorigin="anonymous"></script>
+  <script src="https://unpkg.com/@babel/standalone@7.29.0/babel.min.js" integrity="sha384-m08KidiNqLdpJqLq95G/LEi8Qvjl/xUYll3QILypMoQ65QorJ9Lvtp2RXYGBFj1y" crossorigin="anonymous"></script>
+
+  <script type="text/babel" src="icons.jsx"></script>
+  <script type="text/babel" src="app.jsx"></script>
+
+  <script type="text/babel">
+    const PAGES = [
+      { title: 'Home & Chat', items: [
+        { tab: 'home',  dark: false, label: 'Home',  sub: 'Tools · suggestions · recents' },
+        { tab: 'chat',  dark: false, label: 'Chat',  sub: 'Streaming reply · composer' },
+      ]},
+      { title: 'Library & Projects', items: [
+        { tab: 'library',  dark: false, label: 'Library',  sub: 'Search · filters · grouped chats' },
+        { tab: 'projects', dark: false, label: 'Projects', sub: 'Grouped workspaces · files' },
+      ]},
+      { title: 'Claude Design & Code', items: [
+        { tab: 'design', dark: false, label: 'Claude Design', sub: 'Live artifact preview' },
+        { tab: 'code',   dark: false, label: 'Claude Code',   sub: 'Diff · files · run' },
+      ]},
+      { title: 'Voice & Hey Claude', items: [
+        { tab: 'voice', dark: false, label: 'Voice mode', sub: 'Pulsing orb · live transcript' },
+        { tab: 'home',  dark: false, label: 'Hey Claude', sub: 'Wake popup · edge lighting',
+          hey: true, transcript: 'Draft a short reply to Maya about Friday',
+          hints: ['Use my friendly tone', 'Suggest two times', 'Keep it under 4 lines'] },
+      ]},
+      { title: 'Settings', items: [
+        { tab: 'profile', dark: false, label: 'Settings',         sub: 'Account · models · privacy' },
+        { tab: 'profile', dark: true,  label: 'Settings · Dark',  sub: 'Same hierarchy, dark theme' },
+      ]},
+      { title: 'Dark mode', items: [
+        { tab: 'home', dark: true, label: 'Home · Dark', sub: 'Serif greeting · tools' },
+        { tab: 'chat', dark: true, label: 'Chat · Dark', sub: 'Streaming reply · dark' },
+      ]},
+    ];
+
+    function PrintDeck() {
+      const surfaceItems = (
+        <section className="print-page">
+          <header className="print-head">
+            <div className="print-title">Claude · Android — <em>Surfaces</em></div>
+            <div className="print-meta">07 / 07</div>
+          </header>
+          <div className="print-row" style={{ gap: 32 }}>
+            <div className="print-frame">
+              <div style={{ transform: 'scale(0.7)', transformOrigin: 'top center' }}>
+                <div style={{ width: 320, height: 680, borderRadius: 40, background: '#1a1815', border: '8px solid #1a1815', boxShadow: '0 16px 40px rgba(0,0,0,0.20)', overflow: 'hidden' }}>
+                  <HomeWidgetScreen />
+                </div>
+              </div>
+              <div className="print-caption" style={{ marginTop: -90 }}>Launcher widget</div>
+            </div>
+            <div className="print-frame">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 18, alignItems: 'center', transform: 'scale(0.85)' }}>
+                <WidgetMock size="lg" />
+                <WidgetMock size="med" />
+              </div>
+              <div className="print-caption">Widget · 4×3 / 4×2</div>
+            </div>
+            <div className="print-frame">
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 24, alignItems: 'center', transform: 'scale(0.85)' }}>
+                <GalaxyWatch state="idle" />
+                <GalaxyWatch state="reply" />
+                <GalaxyWatch state="wake" />
+              </div>
+              <div className="print-caption">Galaxy Watch</div>
+            </div>
+          </div>
+        </section>
+      );
+      return (
+        <>
+          {PAGES.map((p, i) => (
+            <section className="print-page" key={i}>
+              <header className="print-head">
+                <div className="print-title">Claude · Android — <em>{p.title}</em></div>
+                <div className="print-meta">{String(i+1).padStart(2,'0')} / 07</div>
+              </header>
+              <div className="print-row">
+                {p.items.map((it, j) => (
+                  <div className="print-frame scaled" key={j}>
+                    <Phone
+                      initialTab={it.tab}
+                      initialDark={it.dark}
+                      hey={it.hey}
+                      transcript={it.transcript}
+                      hints={it.hints}
+                      label={it.label}
+                    />
+                    <div className="print-caption" style={{ marginTop: -80 }}>{it.label} <span className="sub">{it.sub}</span></div>
+                  </div>
+                ))}
+              </div>
+            </section>
+          ))}
+          {surfaceItems}
+        </>
+      );
+    }
+
+    function ready() {
+      return typeof window.Phone === 'function'
+          && typeof window.HomeWidgetScreen === 'function'
+          && typeof window.WidgetMock === 'function'
+          && typeof window.GalaxyWatch === 'function'
+          && typeof window.I === 'object';
+    }
+    function go() {
+      if (!ready()) { setTimeout(go, 60); return; }
+      ReactDOM.createRoot(document.getElementById('root')).render(<PrintDeck />);
+      const fontsReady = (document.fonts && document.fonts.ready) || Promise.resolve();
+      fontsReady.then(() => setTimeout(() => { window.print(); }, 900));
+    }
+    go();
+  </script>
+</body>
+</html>
