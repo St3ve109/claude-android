@@ -86,7 +86,7 @@ fun Composer(
                         enabled = value.isNotEmpty(),
                     ) {
                         Icon(
-                            painter = rememberSendIcon(),
+                            imageVector = Icons.Outlined.Send,
                             contentDescription = "Send",
                             tint = Color.White,
                             modifier = Modifier.size(20.dp),
