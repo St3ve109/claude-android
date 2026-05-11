@@ -82,6 +82,10 @@ private fun ClaudeAppContent(
     val backstackEntry by navController.currentBackStackEntryAsState()
     val currentRoute   = backstackEntry?.destination?.route
 
+    val model      by dataStore.modelFlow.collectAsState(initial = "claude-sonnet-4-6")
+    val userName   by dataStore.userNameFlow.collectAsState(initial = null)
+    val userEmail  by dataStore.userEmailFlow.collectAsState(initial = null)
+
     var showDrawer         by remember { mutableStateOf(false) }
     var showProfilePopup   by remember { mutableStateOf(false) }
     var showHeyClaudeOverlay by remember { mutableStateOf(false) }
@@ -110,9 +114,22 @@ private fun ClaudeAppContent(
             if (!isLoginScreen) Spacer(Modifier.windowInsetsTopHeight(WindowInsets.statusBars))
 
             if (showTopBar) {
+                val modelSubtitle = run {
+                    val parts = model.split("-")
+                    if (parts.size >= 4) "${parts[1].replaceFirstChar { it.uppercase() }} ${parts[2]}.${parts[3]}"
+                    else model
+                }
+                val displayName = userName
+                    ?: userEmail?.substringBefore("@")?.replaceFirstChar { it.uppercase() }
+                    ?: ""
+                val userInitial = displayName.split(" ")
+                    .mapNotNull { it.firstOrNull()?.toString() }
+                    .take(2).joinToString("").ifEmpty { "?" }
                 ClaudeTopBar(
-                    onMenu    = { showDrawer = true },
-                    onProfile = { showProfilePopup = true },
+                    onMenu      = { showDrawer = true },
+                    onProfile   = { showProfilePopup = true },
+                    subtitle    = modelSubtitle,
+                    userInitial = userInitial,
                 )
             }
 
